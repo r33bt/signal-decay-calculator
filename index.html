@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Signal Decay Calculator — fit IC half-life from multi-horizon Information Coefficients</title>
+<meta name="description" content="Free, open-source calculator that fits an exponential decay to a trading signal's Information Coefficient across horizons and returns its half-life and a rebalancing cadence. Vanilla JS, no dependencies." />
+<style>
+  :root {
+    --ink: #0B1220;
+    --accent: #2D5BFF;
+    --accent-dark: #1E40D8;
+    --signal: #00C2A8;
+    --slate-900: #0f172a;
+    --slate-700: #334155;
+    --slate-500: #64748b;
+    --slate-400: #94a3b8;
+    --slate-200: #e2e8f0;
+    --slate-100: #f1f5f9;
+    --slate-50: #f8fafc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--slate-900);
+    background: #fff;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 56px; }
+  header.site { border-bottom: 1px solid var(--slate-200); padding-bottom: 20px; margin-bottom: 28px; }
+  h1 { font-size: 1.6rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sub { color: var(--slate-500); font-size: 0.95rem; margin: 0; }
+  .card { border: 1px solid var(--slate-200); border-radius: 12px; background: #fff; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 24px; }
+  .card h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .card p.note { color: var(--slate-500); font-size: 0.875rem; margin: 0 0 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th { text-align: left; font: 600 0.7rem/1 ui-monospace, "SF Mono", Menlo, monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--slate-400); padding: 0 16px 8px 0; }
+  td { padding: 10px 16px 10px 0; border-top: 1px solid var(--slate-100); }
+  .hlabel { display: inline-block; width: 48px; text-align: center; border: 1px solid var(--slate-200); background: var(--slate-50); border-radius: 6px; padding: 6px 8px; font: 600 0.75rem ui-monospace, monospace; color: var(--slate-700); }
+  input[type=number] { width: 130px; border: 1px solid var(--slate-200); border-radius: 8px; padding: 8px 12px; font: 0.9rem ui-monospace, monospace; color: var(--slate-900); }
+  input[type=number]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(45,91,255,.18); }
+  button.calc { margin-top: 22px; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 12px 22px; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+  button.calc:hover { background: var(--accent-dark); }
+  .err { margin-top: 16px; border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 8px; padding: 10px 14px; font-size: 0.875rem; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 560px) { .grid { grid-template-columns: 1fr 1fr 1fr; } }
+  .metric { border: 1px solid var(--slate-200); background: var(--slate-50); border-radius: 10px; padding: 18px; }
+  .metric.primary { border-color: rgba(45,91,255,.25); background: rgba(45,91,255,.05); }
+  .metric .k { font: 600 0.7rem/1 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--slate-400); margin: 0 0 6px; }
+  .metric.primary .k { color: var(--accent); }
+  .metric .v { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+  .metric .v small { font-size: 0.9rem; font-weight: 600; color: var(--slate-500); }
+  .metric .vmono { font: 700 1.4rem ui-monospace, monospace; margin: 0; }
+  .guide { margin-top: 18px; border: 1px solid rgba(0,194,168,.25); background: rgba(0,194,168,.06); border-radius: 10px; padding: 14px 18px; }
+  .guide .k { font: 600 0.7rem/1 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; color: #0a7d6c; }
+  .formula { margin-top: 14px; border: 1px solid var(--slate-200); background: var(--slate-50); border-radius: 10px; padding: 12px 16px; font: 0.78rem ui-monospace, monospace; color: var(--slate-500); }
+  svg.chart { width: 100%; max-width: 100%; border: 1px solid var(--slate-200); border-radius: 8px; background: var(--slate-50); }
+  .embed pre { overflow-x: auto; border: 1px solid var(--slate-200); background: var(--slate-50); border-radius: 8px; padding: 12px 14px; font: 0.72rem ui-monospace, monospace; color: var(--slate-700); white-space: pre-wrap; word-break: break-all; }
+  button.copy { margin-top: 12px; background: #fff; border: 1px solid var(--slate-200); border-radius: 8px; padding: 8px 14px; font-size: 0.85rem; font-weight: 600; color: var(--slate-700); cursor: pointer; }
+  button.copy:hover { background: var(--slate-50); }
+  footer.credit { border-top: 1px solid var(--slate-200); margin-top: 36px; padding-top: 18px; font-size: 0.875rem; color: var(--slate-500); }
+  footer.credit a { color: var(--accent); text-decoration: none; }
+  footer.credit a:hover { text-decoration: underline; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <h1>Signal Decay Calculator</h1>
+    <p class="sub">Fit an exponential decay to a trading signal's Information Coefficient across horizons, and read off its half-life and a rebalancing cadence.</p>
+  </header>
+
+  <section class="card">
+    <h2>Signal IC at multiple horizons</h2>
+    <p class="note">Enter the Information Coefficient (IC) of your signal at each forward-return horizon. Only positive IC values are used in the fit.</p>
+    <table>
+      <thead><tr><th>Horizon</th><th>IC value</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <button class="calc" id="calcBtn">Calculate decay</button>
+    <p class="err hidden" id="err"></p>
+  </section>
+
+  <section id="results" class="hidden">
+    <div class="card">
+      <h2>Results</h2>
+      <div class="grid">
+        <div class="metric primary">
+          <p class="k">Estimated half-life</p>
+          <p class="v"><span id="r-hl"></span> <small>trading days</small></p>
+        </div>
+        <div class="metric">
+          <p class="k">IC&#8320; (fitted intercept)</p>
+          <p class="vmono" id="r-ic0"></p>
+        </div>
+        <div class="metric">
+          <p class="k">Decay constant &lambda;</p>
+          <p class="vmono" id="r-lambda"></p>
+          <p class="k" style="margin-top:6px;color:var(--slate-400)">per trading day</p>
+        </div>
+      </div>
+      <div class="guide">
+        <p class="k">Rebalancing guidance</p>
+        <p style="margin:8px 0 0;color:var(--slate-700)">At this decay rate, rebalancing approximately every <strong id="r-rebal"></strong> captures &gt;75% of peak IC. <span style="color:var(--slate-500)">(Based on IC(h) / IC&#8320; &ge; 0.75.)</span></p>
+      </div>
+      <div class="formula" id="r-formula"></div>
+    </div>
+
+    <div class="card">
+      <h2>Decay curve</h2>
+      <div id="chart"></div>
+      <p class="note" id="chart-note" style="margin-top:12px"></p>
+    </div>
+
+    <div class="card embed">
+      <h2>Embed this calculator</h2>
+      <p class="note">Free to embed — please keep the short credit line below the calculator.</p>
+      <pre id="embed-code"></pre>
+      <button class="copy" id="copyBtn">Copy embed code</button>
+    </div>
+  </section>
+
+  <footer class="credit">
+    Built by <a href="https://microalphas.com/">Micro Alphas</a> — a free reference on quantitative signal research.
+    Live version: <a href="https://microalphas.com/tools/signal-decay-calculator/">Signal Decay Calculator</a> ·
+    Methodology: <a href="https://microalphas.com/signal-decay-patterns/">Signal Decay Patterns</a> ·
+    Concept: <a href="https://microalphas.com/information-coefficient/">Information Coefficient</a>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+var DEFAULT_ROWS = [
+  { label: "1d", horizon: 1, ic: "0.050" },
+  { label: "5d", horizon: 5, ic: "0.032" },
+  { label: "21d", horizon: 21, ic: "0.018" },
+  { label: "63d", horizon: 63, ic: "0.008" }
+];
+
+var EMBED_CODE =
+  '<iframe src="https://microalphas.com/tools/signal-decay-calculator/" width="720" height="600" frameborder="0" loading="lazy" title="Signal Decay Calculator"></iframe>\n' +
+  '<p style="font:13px/1.4 sans-serif;margin:6px 0 0">Powered by the <a href="https://microalphas.com/tools/signal-decay-calculator/">Signal Decay Calculator</a> from <a href="https://microalphas.com/">Micro Alphas</a></p>';
+
+var rows = DEFAULT_ROWS.map(function (r) { return { label: r.label, horizon: r.horizon, ic: r.ic }; });
+
+// --- Math (ported 1:1 from the Micro Alphas calculator) ---
+function linReg(xs, ys) {
+  var n = xs.length;
+  var sumX = xs.reduce(function (s, x) { return s + x; }, 0);
+  var sumY = ys.reduce(function (s, y) { return s + y; }, 0);
+  var sumXY = xs.reduce(function (s, x, i) { return s + x * ys[i]; }, 0);
+  var sumX2 = xs.reduce(function (s, x) { return s + x * x; }, 0);
+  var denom = n * sumX2 - sumX * sumX;
+  if (denom === 0) return { a: sumY / n, b: 0 };
+  var b = (n * sumXY - sumX * sumY) / denom;
+  var a = (sumY - b * sumX) / n;
+  return { a: a, b: b };
+}
+
+function fitDecay(rs) {
+  var valid = rs.filter(function (r) { var ic = parseFloat(r.ic); return !isNaN(ic) && ic > 0; });
+  if (valid.length < 2) return null;
+  var xs = valid.map(function (r) { return r.horizon; });
+  var ys = valid.map(function (r) { return Math.log(parseFloat(r.ic)); });
+  var fit = linReg(xs, ys);
+  var ic0 = Math.exp(fit.a);
+  var lambda = -fit.b;
+  if (lambda <= 0) return null;
+  var halfLife = Math.log(2) / lambda;
+  var rebalanceDays = Math.ceil(-Math.log(0.75) / lambda);
+  return { ic0: ic0, lambda: lambda, halfLife: halfLife, rebalanceDays: rebalanceDays };
+}
+
+// --- Inputs UI ---
+function renderRows() {
+  var tb = document.getElementById("rows");
+  tb.innerHTML = "";
+  rows.forEach(function (row, i) {
+    var tr = document.createElement("tr");
+    var td1 = document.createElement("td");
+    td1.innerHTML = '<span class="hlabel">' + row.label + "</span>";
+    var td2 = document.createElement("td");
+    var inp = document.createElement("input");
+    inp.type = "number"; inp.step = "0.001"; inp.min = "-1"; inp.max = "1";
+    inp.value = row.ic; inp.setAttribute("aria-label", "IC at " + row.label);
+    inp.addEventListener("input", function (e) { rows[i].ic = e.target.value; });
+    td2.appendChild(inp);
+    tr.appendChild(td1); tr.appendChild(td2);
+    tb.appendChild(tr);
+  });
+}
+
+// --- SVG decay curve (ported from the React DecayCurve) ---
+function svgEl(tag, attrs) {
+  var el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (var k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+function svgText(x, y, str, attrs) {
+  var t = svgEl("text", attrs || {});
+  t.setAttribute("x", x); t.setAttribute("y", y);
+  t.textContent = str;
+  return t;
+}
+
+function renderChart(fit) {
+  var W = 560, H = 280;
+  var PAD = { top: 20, right: 24, bottom: 44, left: 52 };
+  var plotW = W - PAD.left - PAD.right;
+  var plotH = H - PAD.top - PAD.bottom;
+  var maxH = 126;
+  var maxIC = fit.ic0 * 1.05;
+  var toX = function (h) { return PAD.left + (h / maxH) * plotW; };
+  var toY = function (ic) { return PAD.top + plotH - (ic / maxIC) * plotH; };
+
+  var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", "aria-label": "Signal IC decay curve" });
+
+  var xTicks = [0, 21, 42, 63, 84, 105, 126];
+  var yTicks = [0, 1, 2, 3, 4].map(function (i) { return (i / 4) * fit.ic0; });
+
+  xTicks.forEach(function (t) { svg.appendChild(svgEl("line", { x1: toX(t), y1: PAD.top, x2: toX(t), y2: PAD.top + plotH, stroke: "#E2E8F0", "stroke-width": "1" })); });
+  yTicks.forEach(function (t) { svg.appendChild(svgEl("line", { x1: PAD.left, y1: toY(t), x2: PAD.left + plotW, y2: toY(t), stroke: "#E2E8F0", "stroke-width": "1" })); });
+
+  // half-life dashed
+  if (fit.halfLife <= maxH) {
+    var hlX = toX(Math.min(fit.halfLife, maxH));
+    var hlY = toY(fit.ic0 / 2);
+    svg.appendChild(svgEl("line", { x1: PAD.left, y1: hlY, x2: hlX, y2: hlY, stroke: "#94A3B8", "stroke-width": "1.5", "stroke-dasharray": "5,4" }));
+    svg.appendChild(svgEl("line", { x1: hlX, y1: hlY, x2: hlX, y2: PAD.top + plotH, stroke: "#94A3B8", "stroke-width": "1.5", "stroke-dasharray": "5,4" }));
+    svg.appendChild(svgText(hlX + 4, PAD.top + plotH - 4, "t½ = " + fit.halfLife.toFixed(1) + "d", { "font-size": "10", fill: "#64748B", "font-family": "monospace" }));
+  }
+
+  // fitted curve
+  var N = 200, d = "";
+  for (var i = 0; i <= N; i++) {
+    var h = (i / N) * maxH;
+    var ic = fit.ic0 * Math.exp(-fit.lambda * h);
+    d += (i === 0 ? "M" : "L") + toX(h).toFixed(2) + "," + toY(ic).toFixed(2) + " ";
+  }
+  svg.appendChild(svgEl("path", { d: d, fill: "none", stroke: "#2D5BFF", "stroke-width": "2.5" }));
+
+  // observed dots
+  rows.filter(function (r) { var ic = parseFloat(r.ic); return !isNaN(ic) && ic > 0 && r.horizon <= maxH; })
+    .forEach(function (r) {
+      var x = toX(r.horizon), y = toY(parseFloat(r.ic));
+      svg.appendChild(svgEl("circle", { cx: x, cy: y, r: "5", fill: "#00C2A8", stroke: "white", "stroke-width": "2" }));
+      svg.appendChild(svgText(x, y - 10, r.label, { "text-anchor": "middle", "font-size": "9", fill: "#00C2A8", "font-family": "monospace", "font-weight": "600" }));
+    });
+
+  // axes
+  svg.appendChild(svgEl("line", { x1: PAD.left, y1: PAD.top, x2: PAD.left, y2: PAD.top + plotH, stroke: "#334155", "stroke-width": "1.5" }));
+  svg.appendChild(svgEl("line", { x1: PAD.left, y1: PAD.top + plotH, x2: PAD.left + plotW, y2: PAD.top + plotH, stroke: "#334155", "stroke-width": "1.5" }));
+  xTicks.forEach(function (t) { svg.appendChild(svgText(toX(t), PAD.top + plotH + 16, String(t), { "text-anchor": "middle", "font-size": "10", fill: "#64748B", "font-family": "monospace" })); });
+  svg.appendChild(svgText(PAD.left + plotW / 2, H - 4, "Horizon (trading days)", { "text-anchor": "middle", "font-size": "11", fill: "#475569", "font-family": "monospace" }));
+  yTicks.forEach(function (t) { svg.appendChild(svgText(PAD.left - 6, toY(t) + 4, t.toFixed(3), { "text-anchor": "end", "font-size": "9", fill: "#64748B", "font-family": "monospace" })); });
+  var yTitle = svgText(14, PAD.top + plotH / 2, "IC", { "text-anchor": "middle", "font-size": "11", fill: "#475569", "font-family": "monospace" });
+  yTitle.setAttribute("transform", "rotate(-90, 14, " + (PAD.top + plotH / 2) + ")");
+  svg.appendChild(yTitle);
+
+  var chart = document.getElementById("chart");
+  chart.innerHTML = "";
+  chart.appendChild(svg);
+}
+
+// --- Calculate handler ---
+function calculate() {
+  var err = document.getElementById("err");
+  var results = document.getElementById("results");
+  err.classList.add("hidden");
+  results.classList.add("hidden");
+
+  var validCount = rows.filter(function (r) { var ic = parseFloat(r.ic); return !isNaN(ic) && ic > 0; }).length;
+  if (validCount < 2) { err.textContent = "Enter at least 2 positive IC values to calculate."; err.classList.remove("hidden"); return; }
+
+  var fit = fitDecay(rows);
+  if (!fit) { err.textContent = "Could not fit a decay curve — ensure IC decreases with horizon."; err.classList.remove("hidden"); return; }
+
+  document.getElementById("r-hl").textContent = fit.halfLife.toFixed(1);
+  document.getElementById("r-ic0").textContent = fit.ic0.toFixed(4);
+  document.getElementById("r-lambda").textContent = fit.lambda.toFixed(4);
+  document.getElementById("r-rebal").textContent = fit.rebalanceDays + " days";
+  document.getElementById("r-formula").innerHTML =
+    "Model: IC(h) = IC₀ × e<sup>−λh</sup> fitted via log-linear regression on positive IC observations. " +
+    "IC₀ = " + fit.ic0.toFixed(4) + ", λ = " + fit.lambda.toFixed(5) + ", t½ = ln(2)/λ = " + fit.halfLife.toFixed(2) + " days.";
+  document.getElementById("chart-note").innerHTML =
+    "Blue line = fitted IC(h) = " + fit.ic0.toFixed(4) + " × e<sup>−" + fit.lambda.toFixed(4) + "h</sup>. Teal dots = observed data. Dashed lines = half-life.";
+
+  renderChart(fit);
+  results.classList.remove("hidden");
+  results.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// --- Init ---
+renderRows();
+document.getElementById("embed-code").textContent = EMBED_CODE;
+document.getElementById("calcBtn").addEventListener("click", calculate);
+document.getElementById("copyBtn").addEventListener("click", function () {
+  var btn = this;
+  navigator.clipboard.writeText(EMBED_CODE).then(function () {
+    btn.textContent = "Copied!";
+    setTimeout(function () { btn.textContent = "Copy embed code"; }, 2000);
+  });
+});
+</script>
+</body>
+</html>
